@@ -168,6 +168,77 @@ class ApiService {
     }
   }
 
+  /// Send an authenticated JSON request and hand the decoded response to
+  /// [parse].
+  ///
+  /// Centralises the shape shared by every non-streaming endpoint: URI
+  /// construction from [path] and [query], auth headers from
+  /// [_authProvider], the [_readTimeout] read timeout, transient-failure
+  /// retries via [withRetry], status validation via [_checkResponse] and
+  /// JSON decoding.  An empty response body is decoded to `null`, so
+  /// endpoints that discard the body stay trivially expressible with
+  /// `parse: (_) {}`.  When [body] is provided it is JSON-encoded and
+  /// sent with `Content-Type: application/json`.
+  ///
+  /// Pass `decodeBody: false` for void endpoints that never read the
+  /// response body: any body (even non-empty, non-JSON text such as a
+  /// plain `OK`) is then accepted untouched, matching the pre-refactor
+  /// behaviour where those endpoints skipped decoding entirely.
+  Future<T> _requestJson<T>({
+    required String method,
+    required String path,
+    Map<String, String>? query,
+    Object? body,
+    required T Function(dynamic json) parse,
+    required String label,
+    bool decodeBody = true,
+  }) async {
+    var uri = Uri.parse('$baseUrl$path');
+    if (query != null && query.isNotEmpty) {
+      uri = uri.replace(queryParameters: query);
+    }
+
+    final headers = <String, String>{
+      ...await _authProvider.requestHeaders(),
+      if (body != null) 'Content-Type': 'application/json',
+    };
+
+    return withRetry(() async {
+      final Future<http.Response> request;
+      switch (method) {
+        case 'GET':
+          request = _client.get(uri, headers: headers);
+          break;
+        case 'DELETE':
+          request = _client.delete(uri, headers: headers);
+          break;
+        case 'POST':
+          request = _client.post(
+            uri,
+            headers: headers,
+            // Guard against a null body: jsonEncode(null) would otherwise
+            // send the literal body 'null'.  All current call sites pass a
+            // map, but keep the branch coherent with the Content-Type guard
+            // above (a null body sends no body at all).
+            body: body == null ? null : jsonEncode(body),
+          );
+          break;
+        default:
+          throw ArgumentError.value(
+            method,
+            'method',
+            'unsupported HTTP method',
+          );
+      }
+      final response = await request.timeout(_readTimeout);
+      await _checkResponse(response);
+      final json = !decodeBody || response.body.isEmpty
+          ? null
+          : jsonDecode(response.body);
+      return parse(json);
+    }, label: label);
+  }
+
   // ------------------------------------------------------------------
   // Chat — POST /chat returns an SSE stream
   // ------------------------------------------------------------------
@@ -314,76 +385,60 @@ class ApiService {
   /// List sessions for the current owner.
   Future<List<ChatSession>> listSessions() async {
     final ownerId = await getOwnerId();
-    final uri = Uri.parse('$baseUrl/sessions?owner_id=$ownerId');
-    final headers = await _authProvider.requestHeaders();
-
-    return withRetry(() async {
-      final response = await _client
-          .get(uri, headers: headers)
-          .timeout(_readTimeout);
-      await _checkResponse(response);
-
+    return _requestJson<List<ChatSession>>(
+      method: 'GET',
+      path: '/sessions',
+      query: {'owner_id': ownerId},
       // GET /sessions returns a Map ({"sessions": [...], "active_session_id": ...}),
       // not a bare List. Cast to Map and read the "sessions" key; casting the
       // response directly to List crashes the sessions page (see PR #62).
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-      final list = decoded['sessions'] as List<dynamic>? ?? const <dynamic>[];
-      return list
-          .map((e) => ChatSession.fromJson(e as Map<String, dynamic>))
-          .toList();
-    }, label: 'listSessions');
+      parse: (json) {
+        final decoded = json as Map<String, dynamic>;
+        final list = decoded['sessions'] as List<dynamic>? ?? const <dynamic>[];
+        return list
+            .map((e) => ChatSession.fromJson(e as Map<String, dynamic>))
+            .toList();
+      },
+      label: 'listSessions',
+    );
   }
 
   /// Create a new session.
   Future<ChatSession> createSession() async {
     final ownerId = await getOwnerId();
-    final uri = Uri.parse('$baseUrl/sessions');
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      ...await _authProvider.requestHeaders(),
-    };
-
-    return withRetry(() async {
-      final response = await _client
-          .post(uri, headers: headers, body: jsonEncode({'owner_id': ownerId}))
-          .timeout(_readTimeout);
-      await _checkResponse(response);
-
-      return ChatSession.fromJson(
-        jsonDecode(response.body) as Map<String, dynamic>,
-      );
-    }, label: 'createSession');
+    return _requestJson<ChatSession>(
+      method: 'POST',
+      path: '/sessions',
+      body: {'owner_id': ownerId},
+      parse: (json) => ChatSession.fromJson(json as Map<String, dynamic>),
+      label: 'createSession',
+    );
   }
 
   /// Delete a session.
   Future<void> deleteSession(String sessionId) async {
     final ownerId = await getOwnerId();
-    final uri = Uri.parse('$baseUrl/sessions/$sessionId?owner_id=$ownerId');
-    final headers = await _authProvider.requestHeaders();
-
-    await withRetry(() async {
-      final response = await _client
-          .delete(uri, headers: headers)
-          .timeout(_readTimeout);
-      await _checkResponse(response);
-    }, label: 'deleteSession');
+    await _requestJson<void>(
+      method: 'DELETE',
+      path: '/sessions/$sessionId',
+      query: {'owner_id': ownerId},
+      parse: (_) {},
+      label: 'deleteSession',
+      decodeBody: false,
+    );
   }
 
   /// Close a session.
   Future<void> closeSession(String sessionId) async {
     final ownerId = await getOwnerId();
-    final uri = Uri.parse('$baseUrl/sessions/$sessionId/close');
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      ...await _authProvider.requestHeaders(),
-    };
-
-    await withRetry(() async {
-      final response = await _client
-          .post(uri, headers: headers, body: jsonEncode({'owner_id': ownerId}))
-          .timeout(_readTimeout);
-      await _checkResponse(response);
-    }, label: 'closeSession');
+    await _requestJson<void>(
+      method: 'POST',
+      path: '/sessions/$sessionId/close',
+      body: {'owner_id': ownerId},
+      parse: (_) {},
+      label: 'closeSession',
+      decodeBody: false,
+    );
   }
 
   /// Fetch chat history (transcript) for a session.
@@ -394,31 +449,29 @@ class ApiService {
   /// chat screen can render them directly.  A turn that already arrives as a
   /// `{role, content}` map (legacy shape) is passed through unchanged.
   Future<List<Map<String, dynamic>>> getHistory(String sessionId) async {
-    final uri = Uri.parse('$baseUrl/history?session_id=$sessionId');
-    final headers = await _authProvider.requestHeaders();
+    return _requestJson<List<Map<String, dynamic>>>(
+      method: 'GET',
+      path: '/history',
+      query: {'session_id': sessionId},
+      parse: (json) {
+        final decoded = json as Map<String, dynamic>;
+        final turns = decoded['turns'] as List<dynamic>? ?? const <dynamic>[];
 
-    return withRetry(() async {
-      final response = await _client
-          .get(uri, headers: headers)
-          .timeout(_readTimeout);
-      await _checkResponse(response);
-
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-      final turns = decoded['turns'] as List<dynamic>? ?? const <dynamic>[];
-
-      final messages = <Map<String, dynamic>>[];
-      for (final turn in turns) {
-        if (turn is List && turn.length == 2) {
-          final user = turn[0]?.toString() ?? '';
-          final assistant = turn[1]?.toString() ?? '';
-          messages.add({'role': 'user', 'content': user});
-          messages.add({'role': 'assistant', 'content': assistant});
-        } else if (turn is Map<String, dynamic>) {
-          messages.add(turn);
+        final messages = <Map<String, dynamic>>[];
+        for (final turn in turns) {
+          if (turn is List && turn.length == 2) {
+            final user = turn[0]?.toString() ?? '';
+            final assistant = turn[1]?.toString() ?? '';
+            messages.add({'role': 'user', 'content': user});
+            messages.add({'role': 'assistant', 'content': assistant});
+          } else if (turn is Map<String, dynamic>) {
+            messages.add(turn);
+          }
         }
-      }
-      return messages;
-    }, label: 'getHistory');
+        return messages;
+      },
+      label: 'getHistory',
+    );
   }
 
   // ------------------------------------------------------------------
@@ -431,22 +484,20 @@ class ApiService {
   /// `{"subsessions": [snapshot, ...]}` — every subsession (all kinds,
   /// all depths) sorted oldest-first, without transcripts.
   Future<List<Subsession>> listSubsessions(String sessionId) async {
-    final uri = Uri.parse('$baseUrl/subsessions?session_id=$sessionId');
-    final headers = await _authProvider.requestHeaders();
-
-    return withRetry(() async {
-      final response = await _client
-          .get(uri, headers: headers)
-          .timeout(_readTimeout);
-      await _checkResponse(response);
-
-      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-      final list =
-          decoded['subsessions'] as List<dynamic>? ?? const <dynamic>[];
-      return list
-          .map((e) => Subsession.fromJson(e as Map<String, dynamic>))
-          .toList();
-    }, label: 'listSubsessions');
+    return _requestJson<List<Subsession>>(
+      method: 'GET',
+      path: '/subsessions',
+      query: {'session_id': sessionId},
+      parse: (json) {
+        final decoded = json as Map<String, dynamic>;
+        final list =
+            decoded['subsessions'] as List<dynamic>? ?? const <dynamic>[];
+        return list
+            .map((e) => Subsession.fromJson(e as Map<String, dynamic>))
+            .toList();
+      },
+      label: 'listSubsessions',
+    );
   }
 
   /// Close a running subsession from the UI.
@@ -455,17 +506,13 @@ class ApiService {
   /// best-effort summary to its parent conversation.  Idempotent for an
   /// already-terminal subsession.
   Future<void> closeSubsession(String subsessionId) async {
-    final uri = Uri.parse('$baseUrl/subsessions/$subsessionId/close');
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      ...await _authProvider.requestHeaders(),
-    };
-
-    await withRetry(() async {
-      final response = await _client
-          .post(uri, headers: headers, body: jsonEncode(<String, dynamic>{}))
-          .timeout(_readTimeout);
-      await _checkResponse(response);
-    }, label: 'closeSubsession');
+    await _requestJson<void>(
+      method: 'POST',
+      path: '/subsessions/$subsessionId/close',
+      body: <String, dynamic>{},
+      parse: (_) {},
+      label: 'closeSubsession',
+      decodeBody: false,
+    );
   }
 }

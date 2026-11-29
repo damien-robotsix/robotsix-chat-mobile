@@ -141,6 +141,20 @@ void main() {
         );
       });
 
+      test('accepts a non-empty non-JSON body (permissive backend)', () async {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((_) async => http.Response('OK', 200));
+
+        await apiService.closeSubsession('sub-1');
+        // Void endpoints never JSON-decode the body, so plain text like
+        // 'OK' from a permissive backend must not raise FormatException.
+      });
+
       test('throws ApiException on non-200', () async {
         when(
           () => mockClient.post(
