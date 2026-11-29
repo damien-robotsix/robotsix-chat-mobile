@@ -5,6 +5,8 @@ modules:
     paths:
       - ".github/dependabot.yml"
       - ".github/workflows/ci.yml"
+      - ".github/workflows/dependabot-auto-merge.yml"
+      - ".github/workflows/lint-workflows.yml"
       - ".github/workflows/release-apk.yml"
       - ".github/workflows/release-please.yml"
       - ".gitignore"
