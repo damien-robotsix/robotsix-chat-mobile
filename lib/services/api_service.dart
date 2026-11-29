@@ -179,6 +179,11 @@ class ApiService {
   /// endpoints that discard the body stay trivially expressible with
   /// `parse: (_) {}`.  When [body] is provided it is JSON-encoded and
   /// sent with `Content-Type: application/json`.
+  ///
+  /// Pass `decodeBody: false` for void endpoints that never read the
+  /// response body: any body (even non-empty, non-JSON text such as a
+  /// plain `OK`) is then accepted untouched, matching the pre-refactor
+  /// behaviour where those endpoints skipped decoding entirely.
   Future<T> _requestJson<T>({
     required String method,
     required String path,
@@ -186,6 +191,7 @@ class ApiService {
     Object? body,
     required T Function(dynamic json) parse,
     required String label,
+    bool decodeBody = true,
   }) async {
     var uri = Uri.parse('$baseUrl$path');
     if (query != null && query.isNotEmpty) {
@@ -210,7 +216,11 @@ class ApiService {
           request = _client.post(
             uri,
             headers: headers,
-            body: jsonEncode(body),
+            // Guard against a null body: jsonEncode(null) would otherwise
+            // send the literal body 'null'.  All current call sites pass a
+            // map, but keep the branch coherent with the Content-Type guard
+            // above (a null body sends no body at all).
+            body: body == null ? null : jsonEncode(body),
           );
           break;
         default:
@@ -222,7 +232,9 @@ class ApiService {
       }
       final response = await request.timeout(_readTimeout);
       await _checkResponse(response);
-      final json = response.body.isEmpty ? null : jsonDecode(response.body);
+      final json = !decodeBody || response.body.isEmpty
+          ? null
+          : jsonDecode(response.body);
       return parse(json);
     }, label: label);
   }
@@ -412,6 +424,7 @@ class ApiService {
       query: {'owner_id': ownerId},
       parse: (_) {},
       label: 'deleteSession',
+      decodeBody: false,
     );
   }
 
@@ -424,6 +437,7 @@ class ApiService {
       body: {'owner_id': ownerId},
       parse: (_) {},
       label: 'closeSession',
+      decodeBody: false,
     );
   }
 
@@ -498,6 +512,7 @@ class ApiService {
       body: <String, dynamic>{},
       parse: (_) {},
       label: 'closeSubsession',
+      decodeBody: false,
     );
   }
 }

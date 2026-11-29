@@ -930,6 +930,16 @@ void main() {
         // No exception means success.
       });
 
+      test('accepts a non-empty non-JSON body (permissive backend)', () async {
+        when(
+          () => mockClient.delete(any(), headers: any(named: 'headers')),
+        ).thenAnswer((_) async => http.Response('OK', 200));
+
+        await apiService.deleteSession('s1');
+        // Void endpoints never JSON-decode the body, so plain text like
+        // 'OK' from a permissive backend must not raise FormatException.
+      });
+
       test('throws ApiException on non-200', () async {
         when(
           () => mockClient.delete(any(), headers: any(named: 'headers')),
@@ -966,6 +976,20 @@ void main() {
         ).thenAnswer((_) async => http.Response('', 200));
 
         await apiService.closeSession('s1');
+      });
+
+      test('accepts a non-empty non-JSON body (permissive backend)', () async {
+        when(
+          () => mockClient.post(
+            any(),
+            headers: any(named: 'headers'),
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((_) async => http.Response('success', 200));
+
+        await apiService.closeSession('s1');
+        // Void endpoints never JSON-decode the body, so plain text from a
+        // permissive backend must not raise FormatException.
       });
 
       test('throws ApiException on non-200', () async {
