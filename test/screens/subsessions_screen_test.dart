@@ -177,4 +177,125 @@ void main() {
       expect(find.text('Close failed: already closed'), findsOneWidget);
     });
   });
+
+  testWidgets('empty state is shown when there are no subsessions', (
+    tester,
+  ) async {
+    stubSessions(const [ChatSession(sessionId: 's1')]);
+    stubSubs('s1', const []);
+
+    await pumpScreen(tester);
+
+    expect(find.textContaining('No subsessions yet'), findsOneWidget);
+  });
+
+  testWidgets('tapping a row opens the details sheet with full metadata', (
+    tester,
+  ) async {
+    final nowSec = DateTime.now().toUtc().millisecondsSinceEpoch / 1000;
+    stubSessions(const [ChatSession(sessionId: 's1', title: 'Chat One')]);
+    stubSubs('s1', [
+      Subsession(
+        subsessionId: 'a-very-long-id-that-truncates',
+        kind: 'periodic',
+        title: 'Watcher',
+        status: 'running',
+        runs: 3,
+        maxRuns: 5,
+        intervalSeconds: 7200,
+        nextRunAt: nowSec + 1800,
+        lastActivityAt: nowSec,
+        modelLevel: 3,
+        summary: 'The summary text',
+        lastResult: 'last result text',
+        error: 'an error',
+        closeReason: 'manual close',
+      ),
+    ]);
+
+    await pumpScreen(tester);
+    await tester.tap(find.text('Watcher'));
+    await tester.pumpAndSettle();
+
+    // Top of the sheet is visible without scrolling.
+    expect(find.text('Monitor · running · owner: Chat One'), findsOneWidget);
+    expect(find.text('Kind'), findsOneWidget);
+
+    // Scroll the sheet to reveal the remaining metadata lines.
+    await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 / 5'), findsOneWidget);
+    expect(find.text('2.0 h'), findsOneWidget);
+    expect(find.text('just now'), findsOneWidget);
+    expect(find.text('Model level'), findsOneWidget);
+    expect(find.text('The summary text'), findsOneWidget);
+    expect(find.text('last result text'), findsOneWidget);
+    expect(find.text('an error'), findsOneWidget);
+    expect(find.text('manual close'), findsOneWidget);
+  });
+
+  testWidgets('popup Details action opens the details sheet', (tester) async {
+    stubSessions(const [ChatSession(sessionId: 's1')]);
+    stubSubs('s1', const [_watcher]);
+
+    await pumpScreen(tester);
+    await tester.tap(find.byType(PopupMenuButton<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Details'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Watcher'), findsWidgets);
+  });
+
+  testWidgets('renders kind labels and icons for every subsession kind', (
+    tester,
+  ) async {
+    // The rows are rendered in a lazy ListView, so enlarge the test
+    // viewport so every kind row is actually built before asserting.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    stubSessions(const [ChatSession(sessionId: 's1')]);
+    stubSubs('s1', const [
+      Subsession(subsessionId: 'a', kind: 'periodic', title: 'Periodic'),
+      Subsession(subsessionId: 'b', kind: 'wait_for_event', title: 'Event'),
+      Subsession(subsessionId: 'c', kind: 'user_chat', title: 'Side'),
+      Subsession(subsessionId: 'd', kind: 'on_close', title: 'OnClose'),
+      Subsession(subsessionId: 'e', kind: 'evergoing', title: 'Ever'),
+      Subsession(subsessionId: 'f', kind: 'root', title: 'Root'),
+      Subsession(subsessionId: 'g', kind: 'parent', title: 'Parent'),
+      Subsession(subsessionId: 'h', kind: 'task', title: 'Task'),
+      Subsession(subsessionId: 'i', kind: 'custom', title: 'Custom'),
+      Subsession(subsessionId: 'abcdefghijklmnop', kind: 'task', title: ''),
+    ]);
+
+    await pumpScreen(tester);
+
+    expect(find.textContaining('Monitor ·'), findsOneWidget);
+    expect(find.textContaining('Event watcher ·'), findsOneWidget);
+    expect(find.textContaining('Side-chat ·'), findsOneWidget);
+    expect(find.textContaining('On-close task ·'), findsOneWidget);
+    expect(find.textContaining('Evergoing ·'), findsNWidgets(3));
+    expect(find.textContaining('Task ·'), findsNWidgets(3));
+    expect(find.text('abcdefghijkl…'), findsOneWidget);
+  });
+
+  testWidgets('Retry after an error reloads the list', (tester) async {
+    const err = ApiException(503, 'down');
+    when(() => api.listSessions()).thenAnswer((_) async => throw err);
+
+    await pumpScreen(tester);
+    expect(find.text('down'), findsOneWidget);
+
+    stubSessions(const [ChatSession(sessionId: 's1')]);
+    stubSubs('s1', const [
+      Subsession(subsessionId: 'x', title: 'Recovered'),
+    ]);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recovered'), findsOneWidget);
+  });
 }
