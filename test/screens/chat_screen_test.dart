@@ -52,7 +52,8 @@ void main() {
   });
 
   testWidgets(
-    'home screen renders the chat title, empty state, input, and settings action',
+    'home screen renders the chat title, empty state, '
+    'input, and settings action',
     (tester) async {
       await tester.pumpWidget(const MaterialApp(home: ChatScreen()));
       await tester.pumpAndSettle();

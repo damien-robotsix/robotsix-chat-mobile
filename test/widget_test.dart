@@ -33,10 +33,11 @@ void main() {
               child: ElevatedButton(
                 onPressed: () => showUpdateDialog(
                   context,
-                  UpdateCheckResult.available(
-                    current: '0.1.0',
-                    latest: '0.2.0',
-                    downloadUrl: downloadUrl,
+                  UpdateCheckResult(
+                    status: UpdateStatus.updateAvailable,
+                    currentVersion: '0.1.0',
+                    latestVersion: '0.2.0',
+                    apkDownloadUrl: downloadUrl,
                   ),
                 ),
                 child: const Text('open'),
