@@ -94,4 +94,98 @@ void main() {
 
     expect(deleted, 's1');
   });
+
+  Future<void> pumpDrawerInScaffold(
+    WidgetTester tester,
+    SessionDrawer drawer,
+  ) async {
+    final scaffoldKey = GlobalKey<ScaffoldState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          key: scaffoldKey,
+          drawer: drawer,
+          body: const Text('body'),
+        ),
+      ),
+    );
+    scaffoldKey.currentState!.openDrawer();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Create one invokes onCreateSession', (tester) async {
+    var created = 0;
+    await pumpDrawerInScaffold(
+      tester,
+      _drawer(onCreateSession: () => created++),
+    );
+
+    await tester.tap(find.text('Create one'));
+    expect(created, 1);
+  });
+
+  testWidgets('header new-session button invokes onCreateSession', (
+    tester,
+  ) async {
+    var created = 0;
+    await pumpDrawerInScaffold(
+      tester,
+      _drawer(onCreateSession: () => created++),
+    );
+
+    await tester.tap(find.byTooltip('New session'));
+    expect(created, 1);
+  });
+
+  testWidgets('tapping a non-active session invokes onSwitchSession', (
+    tester,
+  ) async {
+    String? switched;
+    await pumpDrawerInScaffold(
+      tester,
+      _drawer(
+        sessions: const [ChatSession(sessionId: 's1', title: 'First')],
+        activeSessionId: 'other',
+        onSwitchSession: (id) => switched = id,
+      ),
+    );
+
+    await tester.tap(find.text('First'));
+    await tester.pumpAndSettle();
+    expect(switched, 's1');
+  });
+
+  testWidgets('close menu action invokes onCloseSession', (tester) async {
+    String? closed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _drawer(
+          sessions: const [ChatSession(sessionId: 's1', title: 'First')],
+          onCloseSession: (id) => closed = id,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+
+    expect(closed, 's1');
+  });
+
+  testWidgets('renders truncated session id when title is missing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _drawer(
+          sessions: const [ChatSession(sessionId: 'averylongsessionid123')],
+          activeSessionId: 'averylongsessionid123',
+        ),
+      ),
+    );
+
+    expect(find.text('averylongsession...'), findsOneWidget);
+  });
 }

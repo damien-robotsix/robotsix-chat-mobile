@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:robotsix_chat_mobile/main.dart';
+import 'package:robotsix_chat_mobile/services/update_service.dart';
 
 void main() {
   testWidgets('App starts and renders chat screen', (tester) async {
@@ -18,5 +19,78 @@ void main() {
 
     // The settings gear icon should be present.
     expect(find.byIcon(Icons.settings), findsOneWidget);
+  });
+
+  Future<void> pumpUpdateDialog(
+    WidgetTester tester, {
+    String? downloadUrl,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showUpdateDialog(
+                  context,
+                  UpdateCheckResult.available(
+                    current: '0.1.0',
+                    latest: '0.2.0',
+                    downloadUrl: downloadUrl,
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('update dialog dismisses via Later', (tester) async {
+    await pumpUpdateDialog(tester);
+
+    expect(find.text('Update Available'), findsOneWidget);
+    expect(find.textContaining('Version 0.2.0 is available'), findsOneWidget);
+
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update Available'), findsNothing);
+  });
+
+  testWidgets('update dialog Install without a URL closes quietly', (
+    tester,
+  ) async {
+    await pumpUpdateDialog(tester);
+
+    await tester.tap(find.text('Install'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update Available'), findsNothing);
+    expect(find.text('Install Failed'), findsNothing);
+  });
+
+  testWidgets('update dialog Install failure surfaces the error dialog', (
+    tester,
+  ) async {
+    await pumpUpdateDialog(
+      tester,
+      downloadUrl: 'https://example.com/app.apk',
+    );
+
+    await tester.tap(find.text('Install'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Install Failed'), findsOneWidget);
+    expect(find.textContaining('Install failed'), findsOneWidget);
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Install Failed'), findsNothing);
   });
 }
