@@ -251,6 +251,11 @@ void main() {
   testWidgets('renders kind labels and icons for every subsession kind', (
     tester,
   ) async {
+    // The rows are rendered in a lazy ListView, so enlarge the test
+    // viewport so every kind row is actually built before asserting.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     stubSessions(const [ChatSession(sessionId: 's1')]);
     stubSubs('s1', const [
       Subsession(subsessionId: 'a', kind: 'periodic', title: 'Periodic'),

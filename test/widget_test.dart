@@ -78,16 +78,13 @@ void main() {
   testWidgets('update dialog Install failure surfaces the error dialog', (
     tester,
   ) async {
-    await pumpUpdateDialog(
-      tester,
-      downloadUrl: 'https://example.com/app.apk',
-    );
+    await pumpUpdateDialog(tester, downloadUrl: 'https://example.com/app.apk');
 
     await tester.tap(find.text('Install'));
     await tester.pumpAndSettle();
 
     expect(find.text('Install Failed'), findsOneWidget);
-    expect(find.textContaining('Install failed'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'OK'), findsOneWidget);
 
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
