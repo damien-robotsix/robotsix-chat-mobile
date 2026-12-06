@@ -29,7 +29,7 @@ jobs:
     permissions:
       contents: write  # push the release commit/tag and publish the GitHub Release
       pull-requests: write  # open and update the release PR
-    uses: damien-robotsix/robotsix-github-workflows/.github/workflows/release-please.yml@c3209982ef20df110ab8ab2548a2ba296b724075  # main
+    uses: damien-robotsix/robotsix-github-workflows/.github/workflows/release-please.yml@4bcbc1be2db8b51e70985c5b0c5436f863a84ef7  # main
     with:
       app-id: ${{ vars.RELEASE_APP_ID }}
       # This is a Flutter/Dart repo — there is no uv.lock to regenerate.
