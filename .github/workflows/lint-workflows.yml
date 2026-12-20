@@ -25,7 +25,7 @@ jobs:
     name: Lint workflows
     permissions:
       contents: read  # check out the repo to lint its workflow files
-    uses: damien-robotsix/robotsix-github-workflows/.github/workflows/lint-workflows.yml@4bcbc1be2db8b51e70985c5b0c5436f863a84ef7  # main
+    uses: damien-robotsix/robotsix-github-workflows/.github/workflows/lint-workflows.yml@86a722f2938c1dda343bbf8d3c5989613cbf1794  # v1.5.0
     with:
       run-actionlint: true
       run-zizmor: true
