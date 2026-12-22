@@ -53,7 +53,17 @@ jobs:
 
       - run: flutter pub get
 
-      - run: flutter test
+      # Enforce a line-coverage floor (self-contained via very_good_cli, no
+      # external coverage SaaS). remove_from_coverage strips generated code
+      # (freezed/json_serializable/grpc) from coverage/lcov.info so it cannot
+      # inflate the number.
+      - run: flutter pub global activate very_good_cli
+
+      - run: very_good test --coverage --min-coverage 75
+
+      - run: flutter pub global activate remove_from_coverage
+
+      - run: remove_from_coverage -f coverage/lcov.info -r '.freezed.dart$|.g.dart$|.gr.dart$'
 
   build:
     name: build

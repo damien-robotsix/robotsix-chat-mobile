@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,6 +11,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
   });
 
   group('parseHistoryEntries', () {
@@ -97,5 +99,55 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Sessions'), findsOneWidget);
+  });
+
+  testWidgets('sending a message without a backend shows an error bubble', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: ChatScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'hello robot');
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+
+    expect(find.text('hello robot'), findsOneWidget);
+    expect(
+      find.text('No base URL configured. Open Settings to configure.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('sending with a configured backend surfaces a server error', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'api_base_url': 'https://chat.example.com',
+    });
+    await tester.pumpWidget(const MaterialApp(home: ChatScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'hello');
+    await tester.tap(find.byIcon(Icons.send));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Server error'), findsWidgets);
+    expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('creating a session without a backend is a no-op', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: ChatScreen()));
+    await tester.pumpAndSettle();
+
+    final scaffoldState = tester.state<ScaffoldState>(find.byType(Scaffold));
+    scaffoldState.openDrawer();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Create one'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No session'), findsOneWidget);
   });
 }
