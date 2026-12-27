@@ -113,3 +113,28 @@ jobs:
         with:
           scan-args: |-
             --lockfile=pubspec.lock
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read  # GITHUB_TOKEN must list PR commits to build the scan range
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history so gitleaks can resolve the pushed/PR commit range,
+          # including the parent of the base commit.
+          fetch-depth: 0
+
+      # Blocks pushes/PRs whose commits contain leaked secrets. release-apk.yml
+      # loads KEYSTORE_BASE64/KEYSTORE_PASSWORD into env, so a leaked keystore
+      # would compromise the update channel the app self-installs from.
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7  # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Least privilege: fail the job on findings instead of posting inline
+          # PR comments (pull-requests: write) and skip the results.sarif upload.
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
