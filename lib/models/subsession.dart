@@ -1,5 +1,60 @@
 // Subsession model (parsed from the /subsessions endpoint snapshot).
 
+/// The subsession `kind` values this app understands. The set is declared
+/// once here and referenced by the screen's icon mapping and by
+/// [Subsession.isMonitor], so adding or renaming a kind from the backend only
+/// requires editing this enum.
+enum SubsessionKind {
+  periodic('periodic'),
+  waitForEvent('wait_for_event'),
+  userChat('user_chat'),
+  onClose('on_close'),
+  evergoing('evergoing'),
+  root('root'),
+  parent('parent'),
+  task('task');
+
+  const SubsessionKind(this.value);
+
+  /// The wire value of this kind as returned by the `/subsessions` endpoint.
+  final String value;
+
+  /// Maps a wire value back to a kind, falling back to [task] for unknown
+  /// values so unrecognized/renamed kinds degrade gracefully.
+  static SubsessionKind fromString(String kind) {
+    return SubsessionKind.values.firstWhere(
+      (k) => k.value == kind,
+      orElse: () => SubsessionKind.task,
+    );
+  }
+
+  /// The kinds users think of as "monitors".
+  static const monitorKinds = {
+    SubsessionKind.periodic,
+    SubsessionKind.waitForEvent,
+  };
+
+  /// Human-readable label for this kind.
+  String get label {
+    switch (this) {
+      case SubsessionKind.periodic:
+        return 'Monitor';
+      case SubsessionKind.waitForEvent:
+        return 'Event watcher';
+      case SubsessionKind.userChat:
+        return 'Side-chat';
+      case SubsessionKind.onClose:
+        return 'On-close task';
+      case SubsessionKind.evergoing:
+      case SubsessionKind.root:
+      case SubsessionKind.parent:
+        return 'Evergoing';
+      case SubsessionKind.task:
+        return 'Task';
+    }
+  }
+}
+
 /// A background subsession owned by a chat session — a one-shot task, a
 /// periodic monitor, an event watcher, a user side-chat, or an on-close job.
 ///
@@ -68,5 +123,6 @@ class Subsession {
 
   /// Whether this is a recurring monitor (periodic) or an event watcher —
   /// the kinds users think of as "monitors".
-  bool get isMonitor => kind == 'periodic' || kind == 'wait_for_event';
+  bool get isMonitor =>
+      SubsessionKind.monitorKinds.contains(SubsessionKind.fromString(kind));
 }

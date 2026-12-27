@@ -194,12 +194,12 @@ class _SubsessionsScreenState extends State<SubsessionsScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              '${_kindLabel(sub.kind)} · ${sub.status} · '
+              '${SubsessionKind.fromString(sub.kind).label} · ${sub.status} · '
               'owner: ${row.parentTitle}',
               style: Theme.of(ctx).textTheme.bodySmall,
             ),
             const Divider(height: 24),
-            _detailLine(ctx, 'Kind', _kindLabel(sub.kind)),
+            _detailLine(ctx, 'Kind', SubsessionKind.fromString(sub.kind).label),
             _detailLine(ctx, 'Status', sub.status),
             _detailLine(
               ctx,
@@ -340,14 +340,14 @@ class _SubsessionsScreenState extends State<SubsessionsScreen> {
   Widget _buildTile(_SubsessionRow row) {
     final sub = row.subsession;
     return ListTile(
-      leading: Icon(_kindIcon(sub.kind)),
+      leading: Icon(_kindIcon(SubsessionKind.fromString(sub.kind))),
       title: Text(
         sub.title.isEmpty ? _shortId(sub.subsessionId) : sub.title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(
-        '${_kindLabel(sub.kind)} · ${sub.status} · '
+        '${SubsessionKind.fromString(sub.kind).label} · ${sub.status} · '
         '${row.parentTitle}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -376,43 +376,22 @@ class _SubsessionsScreenState extends State<SubsessionsScreen> {
 
 String _shortId(String id) => id.length > 12 ? '${id.substring(0, 12)}…' : id;
 
-IconData _kindIcon(String kind) {
+IconData _kindIcon(SubsessionKind kind) {
   switch (kind) {
-    case 'periodic':
+    case SubsessionKind.periodic:
       return Icons.schedule;
-    case 'wait_for_event':
+    case SubsessionKind.waitForEvent:
       return Icons.event;
-    case 'user_chat':
+    case SubsessionKind.userChat:
       return Icons.forum;
-    case 'on_close':
+    case SubsessionKind.onClose:
       return Icons.exit_to_app;
-    case 'evergoing':
-    case 'root':
-    case 'parent':
+    case SubsessionKind.evergoing:
+    case SubsessionKind.root:
+    case SubsessionKind.parent:
       return Icons.layers;
-    case 'task':
-    default:
+    case SubsessionKind.task:
       return Icons.task_alt;
-  }
-}
-
-String _kindLabel(String kind) {
-  switch (kind) {
-    case 'periodic':
-      return 'Monitor';
-    case 'wait_for_event':
-      return 'Event watcher';
-    case 'user_chat':
-      return 'Side-chat';
-    case 'on_close':
-      return 'On-close task';
-    case 'evergoing':
-    case 'root':
-    case 'parent':
-      return 'Evergoing';
-    case 'task':
-    default:
-      return 'Task';
   }
 }
 
